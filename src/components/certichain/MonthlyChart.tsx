@@ -19,7 +19,7 @@ export function MonthlyChart({ data }: { data: Certificate[] }) {
   });
   return (
     <div className="h-72 w-full">
-      <ResponsiveContainer>
+      <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} margin={{ left: -20, right: 8, top: 8 }}>
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis dataKey="bulan" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted-foreground)" />
