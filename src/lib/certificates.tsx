@@ -47,8 +47,8 @@ const seed: Certificate[] = [
   ["CERT-010", 0, "Bantuan Magang Industri", "Universitas Nusantara (Dummy)", "2026-09-10", "Valid"],
 ].map(([id, s, program, institution, issuedAt, status]) => ({
   id: id as string,
-  recipient: STUDENTS[s as number].name,
-  studentId: STUDENTS[s as number].id,
+  recipient: STUDENTS[s as number]!.name,
+  studentId: STUDENTS[s as number]!.id,
   program: program as string,
   institution: institution as string,
   issuedAt: issuedAt as string,

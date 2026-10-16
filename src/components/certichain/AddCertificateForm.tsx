@@ -28,7 +28,7 @@ export function AddCertificateForm() {
   const [recipient, setRecipient] = useState("");
   const [code, setCode] = useState("");
   const [program, setProgram] = useState("");
-  const [studentId, setStudentId] = useState(STUDENTS[0].id);
+  const [studentId, setStudentId] = useState(STUDENTS[0]!.id);
   const [status, setStatus] = useState<CertStatus>("Valid");
   const [errors, setErrors] = useState<Errors>({});
 

@@ -2,7 +2,7 @@ import { ShieldCheck, ShieldX } from "lucide-react";
 import { NETWORK, dummyHash, formatDate, type Certificate } from "@/lib/certificates";
 import { StatusBadge } from "./StatusBadge";
 
-export function VerificationProof({ cert, code }: { cert?: Certificate; code: string }) {
+export function VerificationProof({ cert, code }: { cert: Certificate | undefined; code: string }) {
   if (!cert) {
     return (
       <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6">

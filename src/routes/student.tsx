@@ -20,7 +20,7 @@ export const Route = createFileRoute("/student")({
 
 function Student() {
   const { certificates } = useCertificates();
-  const [sid, setSid] = useState(STUDENTS[0].id);
+  const [sid, setSid] = useState(STUDENTS[0]!.id);
   const student = STUDENTS.find((s) => s.id === sid)!;
   const mine = certificates.filter((c) => c.studentId === sid);
   return (
