@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { Toaster } from "sonner";
 import { CertificateProvider } from "../lib/certificates";
+import { WalletProvider } from "@/components/certichain/WalletProvider";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -123,8 +124,10 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <CertificateProvider>
+        <WalletProvider>
         <Outlet />
         <Toaster richColors position="top-right" />
+        </WalletProvider>
       </CertificateProvider>
     </QueryClientProvider>
   );

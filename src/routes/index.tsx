@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/certichain/Logo";
 import { StatusBadge } from "@/components/certichain/StatusBadge";
 import { dummyHash, NETWORK, useCertificates } from "@/lib/certificates";
+import { NetworkStatus, WalletControl } from "@/components/certichain/WalletControl";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -12,6 +13,8 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Blockchain distribution tracker untuk transparansi distribusi bantuan pendidikan di Indonesia." },
       { property: "og:title", content: "CertiChain — Transparansi Bantuan Pendidikan" },
       { property: "og:description", content: "Lacak dan verifikasi sertifikat bantuan pendidikan secara transparan." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Landing,
@@ -32,17 +35,18 @@ function Landing() {
       <section className="relative overflow-hidden bg-hero text-ink-foreground">
         <div className="absolute inset-0 grid-lines" />
         <div className="relative mx-auto max-w-6xl px-5">
-          <nav className="flex h-16 items-center justify-between">
+           <nav className="flex min-h-16 flex-wrap items-center justify-between gap-3 py-3">
             <Logo dark />
-            <div className="flex items-center gap-1 text-sm">
-              <Link to="/certificates" className="hidden rounded-md px-3 py-2 opacity-80 hover:opacity-100 sm:block">Sertifikat</Link>
-              <Link to="/verify" className="rounded-md px-3 py-2 opacity-80 hover:opacity-100">Verifikasi</Link>
+             <div className="flex flex-wrap items-center gap-1 text-sm">
+               <Link to="/certificates" className="rounded-md px-2 py-2 opacity-80 hover:opacity-100 sm:px-3">Sertifikat</Link>
+               <Link to="/verify" className="rounded-md px-2 py-2 opacity-80 hover:opacity-100 sm:px-3">Verifikasi</Link>
+               <WalletControl />
             </div>
           </nav>
           <div className="grid items-center gap-12 py-16 md:py-24 lg:grid-cols-2">
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-ink-foreground/20 px-3 py-1 text-xs">
-                <span className="h-1.5 w-1.5 rounded-full bg-success" /> {NETWORK}
+                 <NetworkStatus />
               </span>
               <h1 className="mt-5 text-4xl font-bold leading-tight md:text-6xl">
                 Bantuan pendidikan yang <span className="text-sidebar-primary">bisa dilacak</span> siapa saja.

@@ -14,6 +14,8 @@ export const Route = createFileRoute("/certificates")({
       { name: "description", content: "Daftar seluruh sertifikat bantuan pendidikan beserta statusnya." },
       { property: "og:title", content: "Daftar Sertifikat — CertiChain" },
       { property: "og:description", content: "Cari dan filter sertifikat bantuan pendidikan." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: CertList,
