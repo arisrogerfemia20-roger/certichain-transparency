@@ -6,6 +6,7 @@ import {
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, SidebarFooter,
 } from "@/components/ui/sidebar";
 import { Logo } from "./Logo";
+import { NetworkStatus, WalletControl } from "./WalletControl";
 
 const nav = [
   { title: "Dashboard Admin", url: "/admin", icon: LayoutDashboard },
@@ -52,10 +53,10 @@ export function DashboardShell({ title, subtitle, actions, children }: { title: 
       <div className="flex min-h-screen w-full">
         <AppSidebar />
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur">
+           <header className="sticky top-0 z-10 flex min-h-14 flex-wrap items-center gap-3 border-b bg-background/85 px-4 py-2 backdrop-blur">
             <SidebarTrigger />
-            <span className="text-xs font-medium text-muted-foreground">Solana Devnet Simulation</span>
-            <span className="h-2 w-2 rounded-full bg-success" />
+             <span className="text-xs font-medium text-muted-foreground"><NetworkStatus /></span>
+             <div className="ml-auto"><WalletControl /></div>
           </header>
           <main className="flex-1 space-y-6 p-4 md:p-8">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

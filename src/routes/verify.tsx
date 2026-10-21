@@ -16,6 +16,8 @@ export const Route = createFileRoute("/verify")({
       { name: "description", content: "Cek keaslian sertifikat bantuan pendidikan berdasarkan kode." },
       { property: "og:title", content: "Verifikasi Sertifikat — CertiChain" },
       { property: "og:description", content: "Masukkan kode sertifikat untuk melihat bukti verifikasi." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Verify,

@@ -6,6 +6,7 @@ import { MonthlyChart } from "@/components/certichain/MonthlyChart";
 import { CertificateTable } from "@/components/certichain/CertificateTable";
 import { AddCertificateForm } from "@/components/certichain/AddCertificateForm";
 import { useCertificates } from "@/lib/certificates";
+import { DistributionRecorder } from "@/components/certichain/DistributionRecorder";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -14,6 +15,8 @@ export const Route = createFileRoute("/admin")({
       { name: "description", content: "Kelola dan pantau sertifikat bantuan pendidikan di CertiChain." },
       { property: "og:title", content: "Dashboard Admin — CertiChain" },
       { property: "og:description", content: "Statistik dan pengelolaan sertifikat bantuan pendidikan." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Admin,
@@ -23,7 +26,7 @@ function Admin() {
   const { certificates } = useCertificates();
   const count = (s: string) => certificates.filter((c) => c.status === s).length;
   return (
-    <DashboardShell title="Dashboard Admin" subtitle="Ringkasan distribusi sertifikat bantuan pendidikan (data dummy).">
+    <DashboardShell title="Dashboard Admin" subtitle="Ringkasan distribusi sertifikat bantuan pendidikan (data dummy)." actions={<DistributionRecorder />}>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Total Sertifikat" value={certificates.length} icon={FileBadge} hint="Seluruh catatan" />
         <StatCard label="Valid" value={count("Valid")} icon={CheckCircle2} tone="success" hint="Terverifikasi" />

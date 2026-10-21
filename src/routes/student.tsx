@@ -13,6 +13,8 @@ export const Route = createFileRoute("/student")({
       { name: "description", content: "Lihat sertifikat bantuan pendidikan milik Anda." },
       { property: "og:title", content: "Dashboard Mahasiswa — CertiChain" },
       { property: "og:description", content: "Sertifikat bantuan pendidikan milik mahasiswa." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Student,
