@@ -1,0 +1,129 @@
+import { webcrypto } from "node:crypto";
+import { Buffer } from "buffer";
+import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { confirmMemo, createDeclaration, MEMO_PROGRAM, prepareMemo, signMemo, submitMemo, transactionError } from "@/lib/distribution";
+import { DEVNET_GENESIS, DEVNET_RPC, type PhantomProvider } from "@/lib/phantom";
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+function rpcSetup() {
+  vi.stubGlobal("crypto", webcrypto);
+  const key = Keypair.generate(); // Ephemeral test key only, never persisted.
+  vi.spyOn(Connection.prototype, "getGenesisHash").mockResolvedValue(DEVNET_GENESIS);
+  vi.spyOn(Connection.prototype, "getAccountInfo").mockResolvedValue({ executable: true, owner: new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"), lamports: 1, data: Buffer.alloc(0), rentEpoch: 0 });
+  vi.spyOn(Connection.prototype, "getLatestBlockhash").mockResolvedValue({ blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 200 });
+  vi.spyOn(Connection.prototype, "getFeeForMessage").mockResolvedValue({ context: { slot: 1 }, value: 5_000 });
+  vi.spyOn(Connection.prototype, "getBalance").mockResolvedValue(1_000_000);
+  vi.spyOn(Connection.prototype, "getBlockHeight").mockResolvedValue(100);
+  const provider: PhantomProvider = {
+    isPhantom: true, isConnected: true, publicKey: key.publicKey,
+    connect: vi.fn(), disconnect: vi.fn(), on: vi.fn(), removeListener: vi.fn(),
+    signTransaction: vi.fn(async (transaction: Transaction) => { transaction.partialSign(key); return transaction; }),
+  };
+  return { key, provider };
+}
+
+describe("Memo MVP privacy and safety", () => {
+  it("commits only an anonymous ID, status, timestamp and safe metadata, never recipient data", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const declaration = await createDeclaration("Distributed");
+    expect(Object.keys(declaration).sort()).toEqual(["app", "distributionId", "payloadHash", "source", "status", "timestamp", "version"]);
+    expect(declaration.distributionId).toMatch(/^dist_[0-9a-f-]{36}$/);
+    expect(declaration.source).toBe("demo");
+    expect(declaration.status).toBe("Distributed");
+    expect(Number.isNaN(Date.parse(declaration.timestamp))).toBe(false);
+    const { payloadHash, ...safe } = declaration;
+    const digest = await webcrypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(safe)));
+    expect(payloadHash).toBe(Buffer.from(digest).toString("hex"));
+    expect((await createDeclaration("Pending")).distributionId).not.toBe(declaration.distributionId);
+  });
+  it("constructs exactly one real UTF-8 Memo instruction, no transfer, with a fee payer and blockhash", async () => {
+    const { key } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    expect(prepared.connection.rpcEndpoint).toBe(DEVNET_RPC);
+    expect(MEMO_PROGRAM).toBe("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+    expect(prepared.transaction.instructions).toHaveLength(1);
+    const instruction = prepared.transaction.instructions[0];
+    expect(instruction?.programId.toBase58()).toBe(MEMO_PROGRAM);
+    expect(JSON.parse(instruction?.data.toString("utf8") ?? "")).toEqual(prepared.declaration);
+    expect(instruction?.keys[0]?.isSigner).toBe(true);
+    expect(prepared.transaction.feePayer?.toBase58()).toBe(key.publicKey.toBase58());
+    expect(prepared.transaction.recentBlockhash).toBe(prepared.blockhash);
+    expect(prepared.lastValidBlockHeight).toBe(200);
+    expect(prepared.fee).toBe(5_000);
+  });
+  it("blocks preparation on Mainnet instead of requesting Phantom approval", async () => {
+    const { key, provider } = rpcSetup();
+    vi.mocked(Connection.prototype.getGenesisHash).mockResolvedValue("mainnet-genesis");
+    await expect(prepareMemo(key.publicKey.toBase58(), "Pending")).rejects.toThrow("bukan Solana Devnet");
+    expect(provider.signTransaction).not.toHaveBeenCalled();
+    expect(Connection.prototype.getLatestBlockhash).not.toHaveBeenCalled();
+  });
+  it("blocks transactions when the real Memo program is not executable", async () => {
+    const { key } = rpcSetup();
+    vi.mocked(Connection.prototype.getAccountInfo).mockResolvedValue(null);
+    await expect(prepareMemo(key.publicKey.toBase58(), "Pending")).rejects.toThrow("Program Memo Devnet tidak tersedia");
+  });
+  it("blocks when balance is below the actual network fee", async () => {
+    const { key } = rpcSetup();
+    vi.mocked(Connection.prototype.getBalance).mockResolvedValue(4_999);
+    await expect(prepareMemo(key.publicKey.toBase58(), "Pending")).rejects.toThrow("Saldo SOL Devnet tidak cukup");
+  });
+  it("requires Phantom signing, submits its valid bytes and waits for confirmed RPC status", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Distributed");
+    const pending = await signMemo(prepared, provider);
+    expect(provider.signTransaction).toHaveBeenCalledTimes(1);
+    expect(Transaction.from(prepared.transaction.serialize()).verifySignatures()).toBe(true);
+    vi.spyOn(Connection.prototype, "sendRawTransaction").mockResolvedValue(pending.signature);
+    await submitMemo(pending);
+    expect(Connection.prototype.sendRawTransaction).toHaveBeenCalledWith(prepared.transaction.serialize(), { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 3 });
+    vi.spyOn(Connection.prototype, "getSignatureStatuses").mockResolvedValue({ context: { slot: 123 }, value: [{ slot: 123, confirmations: 1, err: null, confirmationStatus: "confirmed" }] });
+    await expect(confirmMemo(pending)).resolves.toBeUndefined();
+    expect(Connection.prototype.getSignatureStatuses).toHaveBeenCalledWith([pending.signature], { searchTransactionHistory: true });
+  });
+  it("rejects modified transaction content even if signed", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    provider.signTransaction = async (transaction) => {
+      const instruction = transaction.instructions[0];
+      if (instruction) instruction.data = Buffer.from("tampered");
+      transaction.partialSign(key); return transaction;
+    };
+    await expect(signMemo(prepared, provider)).rejects.toThrow("Signature atau isi transaksi tidak valid");
+  });
+  it("does not sign after the wallet account changes", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    provider.publicKey = Keypair.generate().publicKey;
+    await expect(signMemo(prepared, provider)).rejects.toThrow("Wallet berubah");
+    expect(provider.signTransaction).not.toHaveBeenCalled();
+  });
+  it("handles user rejection without submission", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    provider.signTransaction = vi.fn().mockRejectedValue({ code: 4001 });
+    await expect(signMemo(prepared, provider)).rejects.toEqual({ code: 4001 });
+    expect(transactionError({ code: 4001 })).toContain("Tidak ada transaksi yang dikirim");
+  });
+  it("does not report a failed on-chain transaction as confirmed", async () => {
+    const { key, provider } = rpcSetup();
+    const pending = await signMemo(await prepareMemo(key.publicKey.toBase58(), "Pending"), provider);
+    vi.spyOn(Connection.prototype, "getSignatureStatuses").mockResolvedValue({ context: { slot: 123 }, value: [{ slot: 123, confirmations: 1, err: { InstructionError: [0, "InvalidInstructionData"] }, confirmationStatus: "confirmed" }] });
+    await expect(confirmMemo(pending)).rejects.toThrow("Transaksi gagal");
+  });
+  it("retains uncertainty on RPC failure rather than fabricating confirmation", async () => {
+    const { key, provider } = rpcSetup();
+    const pending = await signMemo(await prepareMemo(key.publicKey.toBase58(), "Pending"), provider);
+    vi.spyOn(Connection.prototype, "getSignatureStatuses").mockRejectedValue(new Error("RPC offline"));
+    await expect(confirmMemo(pending)).rejects.toThrow("RPC offline");
+  });
+  it("rejects expired blockhashes before signing", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    vi.mocked(Connection.prototype.getBlockHeight).mockResolvedValue(201);
+    await expect(signMemo(prepared, provider)).rejects.toThrow("kedaluwarsa");
+    expect(provider.signTransaction).not.toHaveBeenCalled();
+  });
+});
