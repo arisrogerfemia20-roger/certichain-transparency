@@ -1,5 +1,6 @@
 import type { Connection, Transaction } from "@solana/web3.js";
 import bs58 from "bs58";
+import { Buffer } from "buffer";
 import { DEVNET_GENESIS, DEVNET_RPC, type PhantomProvider } from "./phantom";
 
 // Official Memo v2 program, not a custom CertiChain contract.
@@ -25,6 +26,7 @@ export interface PreparedMemo {
 }
 export interface PendingMemo { prepared: PreparedMemo; signature: string }
 export class PendingConfirmation extends Error {}
+export class TerminalTransactionError extends Error {}
 
 export async function createDeclaration(status: DistributionStatus): Promise<Declaration> {
   if (!["Pending", "Distributed", "Cancelled"].includes(status)) throw new Error("Status distribusi tidak valid.");
@@ -59,10 +61,8 @@ export async function prepareMemo(address: string, status: DistributionStatus): 
   const transaction = new Transaction({ feePayer: payer, blockhash, lastValidBlockHeight });
   const instruction = new TransactionInstruction({
     programId: memoKey, keys: [{ pubkey: payer, isSigner: true, isWritable: false }],
-    data: transaction.serializeMessage().subarray(0, 0),
+    data: Buffer.from(JSON.stringify(declaration), "utf8"),
   });
-  // Instruction data must be a Buffer, supplied by web3's own instruction buffer.
-  instruction.data = instruction.data.constructor.from(new TextEncoder().encode(JSON.stringify(declaration))) as typeof instruction.data;
   transaction.add(instruction);
   const fee = (await connection.getFeeForMessage(transaction.compileMessage(), "confirmed")).value;
   if (fee === null) throw new Error("Biaya transaksi belum tersedia. Siapkan ulang ringkasan.");
@@ -96,9 +96,9 @@ export async function confirmMemo(pending: PendingMemo): Promise<void> {
   const deadline = Date.now() + 45_000;
   do {
     const status = (await connection.getSignatureStatuses([pending.signature], { searchTransactionHistory: true })).value[0];
-    if (status?.err) throw new Error("Transaksi gagal di Solana Devnet. Tidak ada catatan distribusi yang dikonfirmasi.");
+    if (status?.err) throw new TerminalTransactionError("Transaksi gagal di Solana Devnet. Tidak ada catatan distribusi yang dikonfirmasi.");
     if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return;
-    if (!status && await connection.getBlockHeight("confirmed") > lastValidBlockHeight) throw new Error("Transaksi kedaluwarsa tanpa konfirmasi. Siapkan transaksi baru.");
+    if (!status && await connection.getBlockHeight("confirmed") > lastValidBlockHeight) throw new TerminalTransactionError("Transaksi kedaluwarsa tanpa konfirmasi. Siapkan transaksi baru.");
     await new Promise((resolve) => setTimeout(resolve, 1_500));
   } while (Date.now() < deadline);
   throw new PendingConfirmation("Konfirmasi belum tersedia. Periksa lagi; jangan kirim transaksi baru.");
