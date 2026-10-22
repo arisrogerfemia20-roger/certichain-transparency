@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Transaction } from "@solana/web3.js";
 
 export const DEVNET_RPC = "https://api.devnet.solana.com";
 export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
@@ -9,6 +10,7 @@ export interface PhantomProvider {
   publicKey: PhantomKey | null;
   connect(): Promise<{ publicKey: PhantomKey }>;
   disconnect(): Promise<void>;
+  signTransaction?(transaction: Transaction): Promise<Transaction>;
   on(event: "connect" | "disconnect" | "accountChanged", listener: (key?: PhantomKey | null) => void): void;
   removeListener(event: "connect" | "disconnect" | "accountChanged", listener: (key?: PhantomKey | null) => void): void;
 }

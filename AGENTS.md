@@ -11,4 +11,5 @@
 
 - Keep Phantom state in a shared React provider using only the official injected Solana provider; this synchronizes all existing pages without storing wallet credentials.
 - Read balances directly from a genesis-verified Devnet RPC in browser effects; no server infrastructure or extra SDK is needed for connection-only functionality.
-- Distribution recording remains blocked until a deployed program and instruction/account configuration exist; never substitute transfer or memo transactions for a distribution program.
+- The MVP records public declarations through the official Solana Memo program using a browser-only transaction module; this needs no custom deployment and must never be represented as a distribution contract or aid validation.
+- Memo preparation, pending signatures and confirmed receipts live in a shared React provider, separate from demo certificates; this prevents navigation or closing a modal from losing an in-flight transaction and never persists wallet credentials.

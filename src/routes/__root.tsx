@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import { CertificateProvider } from "../lib/certificates";
 import { WalletProvider } from "@/components/certichain/WalletProvider";
+import { DistributionProvider } from "@/components/certichain/DistributionProvider";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -125,8 +126,10 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <CertificateProvider>
         <WalletProvider>
+        <DistributionProvider>
         <Outlet />
         <Toaster richColors position="top-right" />
+        </DistributionProvider>
         </WalletProvider>
       </CertificateProvider>
     </QueryClientProvider>
