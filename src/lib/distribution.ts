@@ -1,6 +1,7 @@
 import type { Connection, Transaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { Buffer } from "buffer";
+import { createClientOnlyFn } from "@tanstack/react-start";
 import { DEVNET_GENESIS, DEVNET_RPC, type PhantomProvider } from "./phantom";
 
 // Official Memo v2 program, not a custom CertiChain contract.
@@ -44,7 +45,7 @@ async function verifyDevnet(connection: Connection) {
   if (await connection.getGenesisHash() !== DEVNET_GENESIS) throw new Error("RPC bukan Solana Devnet; transaksi dibatalkan.");
 }
 
-export async function prepareMemo(address: string, status: DistributionStatus): Promise<PreparedMemo> {
+export const prepareMemo = createClientOnlyFn(async (address: string, status: DistributionStatus): Promise<PreparedMemo> => {
   // Runtime import: signing/transaction SDK is loaded only after a browser action.
   const { Connection, PublicKey, Transaction, TransactionInstruction } = await import("@solana/web3.js");
   const connection = new Connection(DEVNET_RPC, {
@@ -68,7 +69,7 @@ export async function prepareMemo(address: string, status: DistributionStatus): 
   if (fee === null) throw new Error("Biaya transaksi belum tersedia. Siapkan ulang ringkasan.");
   if (await connection.getBalance(payer, "confirmed") < fee) throw new Error("Saldo SOL Devnet tidak cukup untuk biaya transaksi.");
   return { declaration, address, transaction, connection, blockhash, lastValidBlockHeight, fee };
-}
+});
 
 export async function signMemo(prepared: PreparedMemo, provider: PhantomProvider): Promise<PendingMemo> {
   if (!provider.signTransaction || !provider.isConnected || provider.publicKey?.toString() !== prepared.address) {
