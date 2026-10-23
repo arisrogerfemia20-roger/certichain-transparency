@@ -15,7 +15,7 @@ function rpcSetup() {
   vi.spyOn(Connection.prototype, "getLatestBlockhash").mockResolvedValue({ blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 200 });
   vi.spyOn(Connection.prototype, "getFeeForMessage").mockResolvedValue({ context: { slot: 1 }, value: 5_000 });
   vi.spyOn(Connection.prototype, "getBalance").mockResolvedValue(1_000_000);
-  vi.spyOn(Connection.prototype, "getBlockHeight").mockResolvedValue(100);
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ jsonrpc: "2.0", id: "test", result: 100 }) })));
   const provider: PhantomProvider = {
     isPhantom: true, isConnected: true, publicKey: key.publicKey,
     connect: vi.fn(), disconnect: vi.fn(), on: vi.fn(), removeListener: vi.fn(),
@@ -122,7 +122,7 @@ describe("Memo MVP privacy and safety", () => {
   it("rejects expired blockhashes before signing", async () => {
     const { key, provider } = rpcSetup();
     const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
-    vi.mocked(Connection.prototype.getBlockHeight).mockResolvedValue(201);
+    prepared.connection.getBlockHeight = vi.fn().mockResolvedValue(201);
     await expect(signMemo(prepared, provider)).rejects.toThrow("kedaluwarsa");
     expect(provider.signTransaction).not.toHaveBeenCalled();
   });
