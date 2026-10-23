@@ -1,26 +1,50 @@
-# Phantom Wallet — CertiChain
+# Phantom Wallet dan Memo MVP — CertiChain
 
-## Perubahan
-- `src/lib/phantom.ts`: deteksi `window.phantom.solana`, error koneksi, RPC Devnet dengan pemeriksaan genesis, saldo SOL.
-- `src/components/certichain/WalletProvider.tsx`: state bersama, event connect/disconnect/accountChanged, pembatalan pembacaan saldo lama.
-- `src/components/certichain/WalletControl.tsx`: tombol, panel public key, salin, refresh saldo, disconnect dan tautan instalasi.
-- `src/components/certichain/DistributionRecorder.tsx`: pilih catatan demo dan tampilkan kebutuhan program; tidak membuat transaksi.
-- `src/routes/__root.tsx`, `index.tsx`, `admin.tsx`, serta `DashboardShell.tsx`: integrasi pada halaman yang sudah ada.
-- Metadata tiap halaman dilengkapi; desain utama dan fitur sertifikat dipertahankan.
-- Dependency baru: **tidak ada**. `npm run dev` tetap tersedia.
+## Pilihan mekanisme
+MVP menggunakan **program Solana Memo resmi**, bukan program distribusi khusus. Memo menyimpan deklarasi publik dalam instruksi transaksi dan log program, tetapi tidak memverifikasi kelayakan, kebenaran bantuan, penerimaan dana, atau kewenangan admin. Dashboard admin tetap halaman demo tanpa login atau otorisasi on-chain. Tidak ada transfer SOL bantuan: SOL Devnet hanya untuk biaya jaringan.
 
-## Uji di browser
-1. Jalankan `npm run dev`, buka localhost:8080 dalam tab browser biasa dengan ekstensi Phantom. Jika pratinjau tertanam tidak menyediakan provider, buka situs langsung dalam tab baru.
-2. Tanpa Phantom: Connect Phantom menampilkan pesan dan tautan https://phantom.app/.
-3. Pasang/buka Phantom, pilih Testnet Mode → Solana Devnet untuk pengujian. Klik Connect Phantom dan setujui di ekstensi. Jangan memasukkan private key atau seed phrase ke situs.
-4. Panel menampilkan public key dan saldo dari `https://api.devnet.solana.com` setelah genesis RPC diverifikasi. `DEVNET CONNECTED` menunjukkan koneksi RPC Devnet, **bukan** bukti jaringan yang dipilih dalam ekstensi, dan bukan bukti sertifikat tercatat on-chain.
-5. Coba salin alamat, muat ulang saldo, ganti akun di ekstensi, disconnect dari situs dan ekstensi, serta tolak koneksi. Saldo gagal harus menampilkan pesan, bukan angka palsu.
-6. Buka Admin → Catat Distribusi ke Blockchain → pilih sertifikat. Status tetap DEMO; transaksi dinonaktifkan sampai program tersedia.
-7. Verifikasi CERT-001, buka daftar sertifikat, tambah sertifikat dummy, dan buka dashboard mahasiswa untuk memeriksa fitur sebelumnya.
+Tidak perlu deployment, IDL, PDA atau API key untuk Memo. Program resmi: `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`; sumber: https://www.solana-program.com/docs/memo dan https://github.com/solana-program/memo/blob/main/clients/js-legacy/src/index.ts . Aplikasi memverifikasi program executable melalui RPC sebelum mengaktifkan persetujuan transaksi.
 
-## Konfigurasi yang masih diperlukan
-Belum ada smart contract/program pencatatan di project ini. Dibutuhkan program ID yang telah di-deploy di Devnet, IDL atau schema instruksi, akun/PDA, otorisasi admin yang ditegakkan program, format ID anonim dan komitmen hash payload tanpa PII. Hash bukan enkripsi: jangan hash identitas pribadi lalu menganggapnya aman.
+## File pada perubahan MVP
+- `src/lib/phantom.ts`: tipe opsional `signTransaction`, koneksi lama tidak diubah.
+- `src/lib/distribution.ts` (baru): payload aman, hashing, instruksi Memo UTF-8, biaya, genesis Devnet, blockhash/expiry, validasi transaksi bertanda tangan, kirim dan polling konfirmasi.
+- `src/components/certichain/DistributionProvider.tsx` (baru): state ringkasan, transaksi menunggu, dan receipt terkonfirmasi lintas halaman/modal.
+- `src/components/certichain/DistributionRecorder.tsx`: pilihan distribusi lokal/status, ringkasan, persetujuan Phantom, error, periksa ulang konfirmasi, signature dan Explorer setelah konfirmasi.
+- `src/routes/__root.tsx`: provider distribusi di dalam provider Phantom yang sudah ada.
+- `src/test/distribution.test.ts`, `src/test/distribution-provider.test.tsx` (baru), `src/test/setup.ts`: tes transaksi, privasi, error, dan state konfirmasi.
+- `package.json`, `bun.lock`: dependency baru `@solana/web3.js`, `bs58`, `buffer`.
+- `AGENTS.md`, `roadmap.md`, `PHANTOM.md`: aturan arsitektur, checklist dan dokumentasi.
 
-Setelah konfigurasi tersedia, implementasikan ringkasan payload aman → konfirmasi pengguna → validasi cluster Devnet → persetujuan Phantom → kirim → konfirmasi RPC dengan blockhash dan lastValidBlockHeight. Hanya hasil konfirmasi tanpa error boleh menghasilkan status Confirmed, signature dan tautan `https://explorer.solana.com/tx/<signature>?cluster=devnet`. Saat ini tidak ada signature, transaksi atau klaim on-chain.
+Halaman, desain dashboard, WalletProvider, WalletControl, data sertifikat dan verifikasi dummy dipertahankan. Metadata setiap halaman telah diperiksa, tidak perlu perubahan.
 
-Pengujian otomatis menggunakan provider/RPC uji, bukan Phantom asli. Persetujuan ekstensi dan saldo RPC langsung harus diperiksa dengan wallet pengguna di browser; jangan menganggap pengujian mock sebagai transaksi nyata.
+## Konfigurasi dan keamanan
+- RPC: `https://api.devnet.solana.com`; genesis wajib `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`.
+- Tidak ada konfigurasi rahasia yang harus diisi. Perlu Phantom dengan kemampuan signTransaction, tab browser HTTPS/localhost, RPC tersedia, program executable, dan saldo Devnet cukup untuk biaya aktual.
+- Pilih Solana Devnet di Phantom. `DEVNET CONNECTED` memverifikasi RPC, bukan jaringan yang dipilih di ekstensi.
+- Ringkasan menggunakan ID acak UUID baru, status Pending/Distributed/Cancelled yang dinyatakan pengguna, timestamp UTC perangkat, sumber `demo`, versi, nama aplikasi, dan SHA-256 atas field aman tersebut. Timestamp bukan waktu blok dan hash bukan enkripsi.
+- Tidak ada kode sertifikat, nama penerima, student ID, institusi, atau hash atas PII dalam Memo. Alamat penandatangan tetap publik di Solana. MVP bukan pengunggah dokumen bantuan atau komitmen dokumen pribadi.
+- Wallet menandatangani transaksi lengkap; aplikasi membandingkan isi pesan, memvalidasi signature, kemudian mengirim byte bertanda tangan hanya ke RPC Devnet dengan preflight.
+- Konfirmasi memakai signature transaksi asli dan lastValidBlockHeight dari blockhash yang disiapkan. Receipt hanya dibuat setelah status `confirmed` atau `finalized` dan `err: null`. Respons kirim saja tidak dianggap sukses.
+- RPC timeout setelah pengiriman bersifat ambigu: simpan signature dalam memori, blokir transaksi baru, gunakan Periksa konfirmasi tanpa mengirim ulang. Kegagalan on-chain dan expiry tanpa status ditampilkan sebagai gagal, bukan Confirmed.
+- Menutup modal atau berpindah halaman dalam aplikasi tidak menghilangkan transaksi yang berjalan. Muat ulang/menutup tab menghapus daftar receipt dan tracking sesi; simpan tautan Explorer setelah berhasil. Tidak ada penyimpanan kredensial, private key atau recovery phrase.
+- Semua sumber data sertifikat tetap DEMO. Memo yang terkonfirmasi adalah transaksi nyata **Devnet**, bukan bantuan produksi dan tidak mengubah status verifikasi sertifikat dummy.
+
+## Menjalankan dan pengujian manual
+1. Instal dependency (`npm install` atau `bun install`), jalankan `npm run dev` seperti sebelumnya.
+2. Buka aplikasi langsung dalam tab browser dengan Phantom jika provider tidak tersedia di pratinjau tertanam. Hubungkan Phantom dan gunakan Solana Devnet.
+3. Sediakan SOL Devnet untuk biaya jaringan, bukan SOL Mainnet. Buka Admin → Catat Distribusi ke Blockchain.
+4. Pilih sertifikat lokal dan status distribusi. Klik **Siapkan transaksi Memo Devnet**. Tidak ada permintaan tanda tangan pada langkah ini.
+5. Periksa ID acak, status, timestamp UTC, hash, alamat, program Memo dan biaya. Klik **Setujui & kirim via Phantom**, lalu periksa dan setujui di ekstensi.
+6. Tunggu konfirmasi RPC. Hanya sesudah Confirmed muncul signature dan tautan Explorer `?cluster=devnet`. Buka Explorer, periksa sukses, program Memo dan JSON UTF-8; pastikan tidak ada PII.
+7. Uji tolak tanda tangan: tidak ada receipt atau tautan baru. Uji saldo kurang, RPC putus, wallet berubah, blockhash kedaluwarsa, dan transaksi gagal. Bila status belum pasti, Periksa konfirmasi tanpa mengirim ulang.
+8. Tutup/buka modal atau navigasi ke halaman lain saat proses berjalan. Kembali ke admin untuk melihat hasil sesi yang sama.
+9. Verifikasi CERT-001, tambah sertifikat dummy, buka daftar sertifikat/mahasiswa, salin alamat, refresh saldo dan disconnect untuk regresi.
+
+Tes: `bunx vitest run src/test/distribution.test.ts src/test/distribution-provider.test.tsx src/test/phantom.test.ts src/test/wallet-provider.test.tsx src/test/app-routing.test.tsx`.
+
+Pengujian browser menggunakan provider/RPC **uji**, termasuk tanda tangan kriptografis valid dengan key sementara di memori, bukan ekstensi Phantom nyata atau transaksi Devnet live. Ringkasan, penolakan, receipt setelah konfirmasi uji, Explorer, layout 390px, dan verifikasi CERT-001 diperiksa tanpa page error. Persetujuan Phantom asli dan pengiriman Devnet live masih perlu pengujian pengguna; tidak ada signature nyata yang diklaim dari tes.
+
+## Jika kelak membutuhkan program khusus
+Gunakan program khusus jika perlu status tersimpan dalam akun/PDA, otorisasi admin yang ditegakkan program, aturan anti-duplikasi, validasi atau perubahan status resmi. Memo tidak menggantikannya.
+
+Langkah: spesifikasikan instruksi/accounts/otoritas/payload aman → implementasikan Rust/Anchor dan tes lokal → build program → konfigurasi CLI ke Devnet dan siapkan SOL Devnet deployment → deploy artifact sendiri → verifikasi akun executable dan owner melalui Devnet RPC → masukkan **Program ID hasil deployment** beserta IDL/schema, PDA, signer dan aturan otorisasi → implementasikan client terpisah dan tes transaksi/konfirmasi. Jangan memasukkan deployment key atau recovery phrase ke CertiChain. Belum ada program khusus di-deploy atau Program ID khusus tersedia.
