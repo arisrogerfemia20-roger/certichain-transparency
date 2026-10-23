@@ -1,9 +1,11 @@
+// @vitest-environment node
 import { webcrypto } from "node:crypto";
 import { Buffer } from "buffer";
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { confirmMemo, createDeclaration, MEMO_PROGRAM, prepareMemo, signMemo, submitMemo, transactionError } from "@/lib/distribution";
 import { DEVNET_GENESIS, DEVNET_RPC, type PhantomProvider } from "@/lib/phantom";
+vi.mock("@tanstack/react-start", () => ({ createClientOnlyFn: <T,>(fn: T) => fn }));
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
