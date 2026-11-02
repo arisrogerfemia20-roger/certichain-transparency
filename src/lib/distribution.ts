@@ -94,7 +94,9 @@ export async function signMemo(prepared: PreparedMemo, provider: PhantomProvider
       memoCount += 1;
       valid = valid && instruction.data.toString("utf8") === expectedMemo && instruction.keys.length === 1
         && instruction.keys[0]?.pubkey.toBase58() === prepared.address
-        && instruction.keys[0]?.isSigner === true && instruction.keys[0]?.isWritable === false;
+        // Legacy decoding promotes the fee payer to writable globally. Phantom
+        // returns a decoded transaction, even when the original Memo meta was readonly.
+        && instruction.keys[0]?.isSigner === true;
     } else if (instruction.programId.toBase58() === "ComputeBudget111111111111111111111111111111") {
       const kind = instruction.data[0];
       if (kind === undefined || budgetKinds.has(kind) || instruction.keys.length !== 0) { valid = false; continue; }
@@ -142,6 +144,6 @@ export function transactionError(cause: unknown): string {
   if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === 4001) return "Transaksi ditolak di Phantom. Tidak ada transaksi yang dikirim.";
   const message = cause instanceof Error ? cause.message : "";
   if (/insufficient|saldo.*cukup/i.test(message)) return "Saldo SOL Devnet tidak cukup untuk biaya transaksi. Isi SOL Devnet, lalu coba lagi.";
-   if (/RPC bukan|Program Memo|Wallet berubah|Signature|Isi transaksi|kedaluwarsa|Transaksi gagal|Status distribusi|Biaya transaksi|Biaya prioritas/.test(message)) return message;
+  if (/RPC bukan|Program Memo|Wallet berubah|Signature|Isi transaksi|kedaluwarsa|Transaksi gagal|Status distribusi|Biaya transaksi|Biaya prioritas/.test(message)) return message;
   return "RPC atau penandatanganan gagal. Jika sudah dikirim, periksa konfirmasi sebelum mencoba transaksi baru.";
 }

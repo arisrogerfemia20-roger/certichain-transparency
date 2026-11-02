@@ -9,7 +9,7 @@ vi.mock("@/lib/distribution", async (original) => ({ ...await original<typeof im
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it("retains an uncertain signature and rechecks without resending or showing an unconfirmed receipt", async () => {
-  const prepared = { address: "test-wallet", declaration: { version: 1, app: "CertiChain", source: "demo", distributionId: "dist_test", status: "Pending", timestamp: "2026-10-22T00:00:00Z", payloadHash: "test" } } as PreparedMemo;
+  const prepared = { address: "test-wallet", fee: 7_000, maxFee: 100_000, declaration: { version: 1, app: "CertiChain", source: "demo", distributionId: "dist_test", status: "Pending", timestamp: "2026-10-22T00:00:00Z", payloadHash: "test" } } as PreparedMemo;
   const pending: PendingMemo = { prepared, signature: "signed-test-transaction" };
   vi.mocked(prepareMemo).mockResolvedValue(prepared);
   vi.mocked(signMemo).mockResolvedValue(pending);
@@ -31,6 +31,7 @@ it("retains an uncertain signature and rechecks without resending or showing an 
   await act(async () => { await state().recheck(); });
   expect(state().phase).toBe("confirmed");
   expect(state().receipts[0]?.signature).toBe("signed-test-transaction");
+  expect(state().receipts[0]?.fee).toBe(7_000);
   expect(signMemo).toHaveBeenCalledTimes(1);
   expect(submitMemo).toHaveBeenCalledTimes(1);
   expect(confirmMemo).toHaveBeenCalledTimes(2);
