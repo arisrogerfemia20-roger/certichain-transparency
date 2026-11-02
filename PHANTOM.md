@@ -23,7 +23,8 @@ Halaman, desain dashboard, WalletProvider, WalletControl, data sertifikat dan ve
 - Pilih Solana Devnet di Phantom. `DEVNET CONNECTED` memverifikasi RPC, bukan jaringan yang dipilih di ekstensi.
 - Ringkasan menggunakan ID acak UUID baru, status Pending/Distributed/Cancelled yang dinyatakan pengguna, timestamp UTC perangkat, sumber `demo`, versi, nama aplikasi, dan SHA-256 atas field aman tersebut. Timestamp bukan waktu blok dan hash bukan enkripsi.
 - Tidak ada kode sertifikat, nama penerima, student ID, institusi, atau hash atas PII dalam Memo. Alamat penandatangan tetap publik di Solana. MVP bukan pengunggah dokumen bantuan atau komitmen dokumen pribadi.
-- Wallet menandatangani transaksi lengkap; aplikasi membandingkan isi pesan, memvalidasi signature, kemudian mengirim byte bertanda tangan hanya ke RPC Devnet dengan preflight.
+- Wallet menandatangani transaksi lengkap; aplikasi memvalidasi Memo persis, payer, blockhash dan signature. Phantom boleh menambah hanya instruksi Compute Budget limit/price yang dikenal; transfer, perubahan Memo, signature tidak valid dan instruksi lain ditolak. Biaya aktual diperiksa kembali sebelum pengiriman dan tidak boleh melewati batas total yang ditampilkan sebelum persetujuan (minimal 0,0001 SOL Devnet). Saldo harus mencukupi batas saat persiapan. Byte bertanda tangan dikirim hanya ke RPC Devnet dengan preflight.
+- Status transaksi tampil di dashboard dan modal: siap, menunggu Phantom, mengirim, menunggu konfirmasi, belum pasti, terkonfirmasi, atau gagal. Receipt memuat biaya aktual dan waktu pemeriksaan konfirmasi perangkat (bukan waktu blok).
 - Konfirmasi memakai signature transaksi asli dan lastValidBlockHeight dari blockhash yang disiapkan. Receipt hanya dibuat setelah status `confirmed` atau `finalized` dan `err: null`. Respons kirim saja tidak dianggap sukses.
 - RPC timeout setelah pengiriman bersifat ambigu: simpan signature dalam memori, blokir transaksi baru, gunakan Periksa konfirmasi tanpa mengirim ulang. Kegagalan on-chain dan expiry tanpa status ditampilkan sebagai gagal, bukan Confirmed.
 - Menutup modal atau berpindah halaman dalam aplikasi tidak menghilangkan transaksi yang berjalan. Muat ulang/menutup tab menghapus daftar receipt dan tracking sesi; simpan tautan Explorer setelah berhasil. Tidak ada penyimpanan kredensial, private key atau recovery phrase.
@@ -41,6 +42,8 @@ Halaman, desain dashboard, WalletProvider, WalletControl, data sertifikat dan ve
 9. Verifikasi CERT-001, tambah sertifikat dummy, buka daftar sertifikat/mahasiswa, salin alamat, refresh saldo dan disconnect untuk regresi.
 
 Tes: `bunx vitest run src/test/distribution.test.ts src/test/distribution-provider.test.tsx src/test/phantom.test.ts src/test/wallet-provider.test.tsx src/test/app-routing.test.tsx`.
+
+Perbaikan kompatibilitas Phantom: 28 tes lulus, termasuk transaksi hasil decode wallet (payer menjadi writable secara global), penambahan biaya prioritas, penolakan transfer tambahan, signature kosong, duplikasi Compute Budget, dan batas biaya. Pemeriksaan browser dengan provider/RPC uji mencapai status Terkonfirmasi, biaya aktual, dan Explorer hanya setelah konfirmasi; tidak ada page error. Tidak ada dependency atau konfigurasi rahasia baru. Ini belum membuktikan transaksi pada ekstensi Phantom pengguna.
 
 Pengujian browser menggunakan provider/RPC **uji**, termasuk tanda tangan kriptografis valid dengan key sementara di memori, bukan ekstensi Phantom nyata atau transaksi Devnet live. Ringkasan, penolakan, receipt setelah konfirmasi uji, Explorer, layout 390px, dan verifikasi CERT-001 diperiksa tanpa page error. Persetujuan Phantom asli dan pengiriman Devnet live masih perlu pengujian pengguna; tidak ada signature nyata yang diklaim dari tes.
 

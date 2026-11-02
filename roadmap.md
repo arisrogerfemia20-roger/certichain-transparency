@@ -1,4 +1,6 @@
 # CertiChain integration
+- [x] Fix Phantom priority-fee compatibility with strict Memo validation and a disclosed fee cap; show transaction confirmation status.
+- [x] Run transaction regressions and verify confirmation states in the browser with a test provider (28 tests pass; decoded signed transaction reaches confirmed).
 - [x] Add shared Phantom connection, event synchronization and verified Devnet balance reads.
 - [x] Add wallet controls without replacing existing navigation or dashboards.
 - [x] Add distribution selection and honest program-configuration blocker; no fabricated transaction.
