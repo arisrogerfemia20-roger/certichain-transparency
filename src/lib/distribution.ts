@@ -105,7 +105,7 @@ export async function signMemo(prepared: PreparedMemo, provider: PhantomProvider
       } else if (kind !== 3 || instruction.data.length !== 9) { valid = false; }
     } else { valid = false; }
   }
-  if (!valid || memoCount !== 1) throw new Error("Isi transaksi berubah di luar pengaturan biaya Phantom; pengiriman dibatalkan.");
+  if (!valid || memoCount !== 1 || !signed.feePayer) throw new Error("Isi transaksi berubah di luar pengaturan biaya Phantom; pengiriman dibatalkan.");
   if (!signed.verifySignatures() || !signed.signature) throw new Error("Signature Phantom tidak valid; pengiriman dibatalkan. Siapkan ulang transaksi.");
   await verifyDevnet(prepared.connection);
   const actualFee = (await prepared.connection.getFeeForMessage(signed.compileMessage(), "confirmed")).value;

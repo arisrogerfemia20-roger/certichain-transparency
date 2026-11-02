@@ -3,7 +3,7 @@ import { confirmMemo, prepareMemo, signMemo, submitMemo, TerminalTransactionErro
 import { getPhantom } from "@/lib/phantom";
 import { useWallet } from "./WalletProvider";
 
-interface Receipt { signature: string; declaration: PreparedMemo["declaration"]; confirmedAt: string }
+interface Receipt { signature: string; declaration: PreparedMemo["declaration"]; confirmedAt: string; fee: number }
 type Phase = "idle" | "preparing" | "ready" | "signing" | "sending" | "confirming" | "pending" | "confirmed" | "error";
 interface DistributionState {
   phase: Phase; prepared: PreparedMemo | null; receipts: Receipt[]; error: string;
@@ -30,7 +30,7 @@ export function DistributionProvider({ children }: { children: ReactNode }) {
     setPhase("confirming");
     try {
       await confirmMemo(record);
-      setReceipts((previous) => [{ signature: record.signature, declaration: record.prepared.declaration, confirmedAt: new Date().toISOString() }, ...previous]);
+      setReceipts((previous) => [{ signature: record.signature, declaration: record.prepared.declaration, confirmedAt: new Date().toISOString(), fee: record.prepared.fee }, ...previous]);
       pending.current = null;
       setError(""); setPhase("confirmed"); wallet.refresh();
     } catch (cause) {

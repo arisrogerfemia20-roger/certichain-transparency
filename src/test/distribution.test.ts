@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { webcrypto } from "node:crypto";
 import { Buffer } from "buffer";
-import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Connection, Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { confirmMemo, createDeclaration, MEMO_PROGRAM, prepareMemo, signMemo, submitMemo, transactionError } from "@/lib/distribution";
+import { confirmMemo, createDeclaration, MAX_MEMO_FEE, MEMO_PROGRAM, prepareMemo, signMemo, submitMemo, transactionError } from "@/lib/distribution";
 import { DEVNET_GENESIS, DEVNET_RPC, type PhantomProvider } from "@/lib/phantom";
 vi.mock("@tanstack/react-start", () => ({ createClientOnlyFn: <T,>(fn: T) => fn }));
 
@@ -93,7 +93,51 @@ describe("Memo MVP privacy and safety", () => {
       if (instruction) instruction.data = Buffer.from("tampered");
       transaction.partialSign(key); return transaction;
     };
-    await expect(signMemo(prepared, provider)).rejects.toThrow("Signature atau isi transaksi tidak valid");
+    await expect(signMemo(prepared, provider)).rejects.toThrow("Isi transaksi berubah");
+  });
+  it("accepts genuinely signed Phantom priority-fee additions while preserving the exact Memo", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Distributed");
+    expect(prepared.maxFee).toBe(MAX_MEMO_FEE);
+    provider.signTransaction = async (transaction) => {
+      transaction.instructions.unshift(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 10_000 }));
+      transaction.partialSign(key); return Transaction.from(transaction.serialize());
+    };
+    vi.mocked(Connection.prototype.getFeeForMessage).mockResolvedValue({ context: { slot: 1 }, value: 7_000 });
+    const record = await signMemo(prepared, provider);
+    expect(record.prepared.fee).toBe(7_000);
+    expect(record.prepared.transaction.verifySignatures()).toBe(true);
+    expect(JSON.parse(record.prepared.transaction.instructions[2]?.data.toString("utf8") ?? "")).toEqual(prepared.declaration);
+  });
+  it("rejects a signed transfer added by the wallet", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    provider.signTransaction = async (transaction) => {
+      transaction.add(SystemProgram.transfer({ fromPubkey: key.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 1 }));
+      transaction.partialSign(key); return transaction;
+    };
+    await expect(signMemo(prepared, provider)).rejects.toThrow("Isi transaksi berubah");
+  });
+  it("rejects an unsigned transaction even with permitted priority-fee instructions", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    provider.signTransaction = async (transaction) => transaction.add(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }));
+    await expect(signMemo(prepared, provider)).rejects.toThrow("Signature Phantom tidak valid");
+  });
+  it("blocks a signed transaction above the disclosed total fee ceiling", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    vi.mocked(Connection.prototype.getFeeForMessage).mockResolvedValue({ context: { slot: 1 }, value: MAX_MEMO_FEE + 1 });
+    await expect(signMemo(prepared, provider)).rejects.toThrow("melebihi batas yang disetujui");
+  });
+  it("rejects duplicate compute-budget instructions", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    provider.signTransaction = async (transaction) => {
+      transaction.add(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 2 }));
+      transaction.partialSign(key); return transaction;
+    };
+    await expect(signMemo(prepared, provider)).rejects.toThrow("Isi transaksi berubah");
   });
   it("does not sign after the wallet account changes", async () => {
     const { key, provider } = rpcSetup();
