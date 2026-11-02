@@ -43,6 +43,8 @@ Halaman, desain dashboard, WalletProvider, WalletControl, data sertifikat dan ve
 
 Tes: `bunx vitest run src/test/distribution.test.ts src/test/distribution-provider.test.tsx src/test/phantom.test.ts src/test/wallet-provider.test.tsx src/test/app-routing.test.tsx`.
 
+Perbaikan kompatibilitas Phantom: 28 tes lulus, termasuk transaksi hasil decode wallet (payer menjadi writable secara global), penambahan biaya prioritas, penolakan transfer tambahan, signature kosong, duplikasi Compute Budget, dan batas biaya. Pemeriksaan browser dengan provider/RPC uji mencapai status Terkonfirmasi, biaya aktual, dan Explorer hanya setelah konfirmasi; tidak ada page error. Tidak ada dependency atau konfigurasi rahasia baru. Ini belum membuktikan transaksi pada ekstensi Phantom pengguna.
+
 Pengujian browser menggunakan provider/RPC **uji**, termasuk tanda tangan kriptografis valid dengan key sementara di memori, bukan ekstensi Phantom nyata atau transaksi Devnet live. Ringkasan, penolakan, receipt setelah konfirmasi uji, Explorer, layout 390px, dan verifikasi CERT-001 diperiksa tanpa page error. Persetujuan Phantom asli dan pengiriman Devnet live masih perlu pengujian pengguna; tidak ada signature nyata yang diklaim dari tes.
 
 ## Jika kelak membutuhkan program khusus
