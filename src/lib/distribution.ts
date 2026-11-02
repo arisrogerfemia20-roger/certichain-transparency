@@ -6,6 +6,7 @@ import { DEVNET_GENESIS, DEVNET_RPC, type PhantomProvider } from "./phantom";
 
 // Official Memo v2 program, not a custom CertiChain contract.
 export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+export const MAX_MEMO_FEE = 100_000; // Total fee ceiling disclosed before wallet approval, in lamports.
 export type DistributionStatus = "Pending" | "Distributed" | "Cancelled";
 export interface Declaration {
   version: 1;
@@ -24,6 +25,7 @@ export interface PreparedMemo {
   blockhash: string;
   lastValidBlockHeight: number;
   fee: number;
+  maxFee: number;
 }
 export interface PendingMemo { prepared: PreparedMemo; signature: string }
 export class PendingConfirmation extends Error {}
@@ -67,8 +69,9 @@ export const prepareMemo = createClientOnlyFn(async (address: string, status: Di
   transaction.add(instruction);
   const fee = (await connection.getFeeForMessage(transaction.compileMessage(), "confirmed")).value;
   if (fee === null) throw new Error("Biaya transaksi belum tersedia. Siapkan ulang ringkasan.");
-  if (await connection.getBalance(payer, "confirmed") < fee) throw new Error("Saldo SOL Devnet tidak cukup untuk biaya transaksi.");
-  return { declaration, address, transaction, connection, blockhash, lastValidBlockHeight, fee };
+  const maxFee = Math.max(fee, MAX_MEMO_FEE);
+  if (await connection.getBalance(payer, "confirmed") < maxFee) throw new Error("Saldo SOL Devnet tidak cukup untuk batas biaya transaksi.");
+  return { declaration, address, transaction, connection, blockhash, lastValidBlockHeight, fee, maxFee };
 });
 
 export async function signMemo(prepared: PreparedMemo, provider: PhantomProvider): Promise<PendingMemo> {
@@ -77,10 +80,40 @@ export async function signMemo(prepared: PreparedMemo, provider: PhantomProvider
   }
   await verifyDevnet(prepared.connection);
   if (await prepared.connection.getBlockHeight("confirmed") > prepared.lastValidBlockHeight) throw new Error("Ringkasan kedaluwarsa. Siapkan ulang transaksi.");
-  const message = prepared.transaction.serializeMessage();
+  // Snapshot before calling Phantom, which may mutate the supplied transaction.
+  const expectedMemo = JSON.stringify(prepared.declaration);
   const signed = await provider.signTransaction(prepared.transaction);
   if (!provider.isConnected || provider.publicKey?.toString() !== prepared.address) throw new Error("Wallet berubah sebelum pengiriman. Transaksi dibatalkan.");
-  if (!signed.serializeMessage().equals(message) || !signed.verifySignatures() || !signed.signature) throw new Error("Signature atau isi transaksi tidak valid; pengiriman dibatalkan.");
+  // Phantom can add priority-fee instructions. Accept only those two known
+  // Compute Budget encodings; never accept transfers or a changed declaration.
+  let memoCount = 0;
+  const budgetKinds = new Set<number>();
+  let valid = signed.feePayer?.toBase58() === prepared.address && signed.recentBlockhash === prepared.blockhash;
+  for (const instruction of signed.instructions) {
+    if (instruction.programId.toBase58() === MEMO_PROGRAM) {
+      memoCount += 1;
+      valid = valid && instruction.data.toString("utf8") === expectedMemo && instruction.keys.length === 1
+        && instruction.keys[0]?.pubkey.toBase58() === prepared.address
+        && instruction.keys[0]?.isSigner === true && instruction.keys[0]?.isWritable === false;
+    } else if (instruction.programId.toBase58() === "ComputeBudget111111111111111111111111111111") {
+      const kind = instruction.data[0];
+      if (kind === undefined || budgetKinds.has(kind) || instruction.keys.length !== 0) { valid = false; continue; }
+      budgetKinds.add(kind);
+      if (kind === 2 && instruction.data.length === 5) {
+        const units = instruction.data.readUInt32LE(1);
+        valid = valid && units > 0 && units <= 1_400_000;
+      } else if (kind !== 3 || instruction.data.length !== 9) { valid = false; }
+    } else { valid = false; }
+  }
+  if (!valid || memoCount !== 1) throw new Error("Isi transaksi berubah di luar pengaturan biaya Phantom; pengiriman dibatalkan.");
+  if (!signed.verifySignatures() || !signed.signature) throw new Error("Signature Phantom tidak valid; pengiriman dibatalkan. Siapkan ulang transaksi.");
+  await verifyDevnet(prepared.connection);
+  const actualFee = (await prepared.connection.getFeeForMessage(signed.compileMessage(), "confirmed")).value;
+  if (actualFee === null) throw new Error("Biaya transaksi belum tersedia. Siapkan ulang ringkasan.");
+  if (actualFee > prepared.maxFee) throw new Error("Biaya prioritas Phantom melebihi batas yang disetujui. Turunkan biaya di Phantom dan siapkan ulang transaksi.");
+  if (await prepared.connection.getBalance(signed.feePayer, "confirmed") < actualFee) throw new Error("Saldo SOL Devnet tidak cukup untuk biaya transaksi.");
+  if (await prepared.connection.getBlockHeight("confirmed") > prepared.lastValidBlockHeight) throw new Error("Ringkasan kedaluwarsa. Siapkan ulang transaksi.");
+  prepared.fee = actualFee;
   prepared.transaction = signed;
   return { prepared, signature: bs58.encode(signed.signature) };
 }
@@ -109,6 +142,6 @@ export function transactionError(cause: unknown): string {
   if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === 4001) return "Transaksi ditolak di Phantom. Tidak ada transaksi yang dikirim.";
   const message = cause instanceof Error ? cause.message : "";
   if (/insufficient|saldo.*cukup/i.test(message)) return "Saldo SOL Devnet tidak cukup untuk biaya transaksi. Isi SOL Devnet, lalu coba lagi.";
-  if (/RPC bukan|Program Memo|Wallet berubah|Signature atau|kedaluwarsa|Transaksi gagal|Status distribusi|Biaya transaksi/.test(message)) return message;
+   if (/RPC bukan|Program Memo|Wallet berubah|Signature|Isi transaksi|kedaluwarsa|Transaksi gagal|Status distribusi|Biaya transaksi|Biaya prioritas/.test(message)) return message;
   return "RPC atau penandatanganan gagal. Jika sudah dikirim, periksa konfirmasi sebelum mencoba transaksi baru.";
 }
