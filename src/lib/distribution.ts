@@ -74,55 +74,90 @@ export const prepareMemo = createClientOnlyFn(async (address: string, status: Di
   return { declaration, address, transaction, connection, blockhash, lastValidBlockHeight, fee, maxFee };
 });
 
+const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+const invalid = (reason: string) => new Error(`Isi transaksi berubah: ${reason} Pengiriman dibatalkan.`);
+
 export async function signMemo(prepared: PreparedMemo, provider: PhantomProvider): Promise<PendingMemo> {
   if (!provider.signTransaction || !provider.isConnected || provider.publicKey?.toString() !== prepared.address) {
     throw new Error("Wallet berubah atau tidak mendukung penandatanganan. Siapkan ulang ringkasan.");
   }
+  const { Message, PublicKey, Transaction } = await import("@solana/web3.js");
   await verifyDevnet(prepared.connection);
   if (await prepared.connection.getBlockHeight("confirmed") > prepared.lastValidBlockHeight) throw new Error("Ringkasan kedaluwarsa. Siapkan ulang transaksi.");
   // Snapshot before calling Phantom, which may mutate the supplied transaction.
   const expectedMemo = JSON.stringify(prepared.declaration);
-  const signed = await provider.signTransaction(prepared.transaction);
+  const returned = await provider.signTransaction(prepared.transaction);
   if (!provider.isConnected || provider.publicKey?.toString() !== prepared.address) throw new Error("Wallet berubah sebelum pengiriman. Transaksi dibatalkan.");
+  // Phantom returns an object built by its own bundled SDK. Re-decode its exact
+  // signed wire bytes with this app's legacy decoder instead of trusting that
+  // object's Buffer/class shape; this never alters the signed message.
+  let raw: Uint8Array;
+  let signed: Transaction;
+  try {
+    raw = returned.serialize({ requireAllSignatures: false, verifySignatures: false });
+    signed = Transaction.from(raw);
+  } catch {
+    throw invalid("format dari Phantom bukan transaksi legacy yang dapat dibaca.");
+  }
+  const messageBytes = signed.serializeMessage();
+  const message = Message.from(messageBytes);
+  if (message.header.numRequiredSignatures !== 1) throw invalid("jumlah penandatangan bukan 1.");
+  if (message.accountKeys[0]?.toBase58() !== prepared.address) throw invalid("fee payer bukan wallet yang terhubung.");
+  if (message.recentBlockhash !== prepared.blockhash) throw invalid("blockhash berbeda dari ringkasan.");
   // Phantom can add priority-fee instructions. Accept only those two known
   // Compute Budget encodings; never accept transfers or a changed declaration.
   let memoCount = 0;
   const budgetKinds = new Set<number>();
-  let valid = signed.feePayer?.toBase58() === prepared.address && signed.recentBlockhash === prepared.blockhash;
   for (const instruction of signed.instructions) {
-    if (instruction.programId.toBase58() === MEMO_PROGRAM) {
+    const program = instruction.programId.toBase58();
+    const data = Buffer.from(instruction.data);
+    if (program === MEMO_PROGRAM) {
       memoCount += 1;
-      valid = valid && instruction.data.toString("utf8") === expectedMemo && instruction.keys.length === 1
-        && instruction.keys[0]?.pubkey.toBase58() === prepared.address
-        // Legacy decoding promotes the fee payer to writable globally. Phantom
-        // returns a decoded transaction, even when the original Memo meta was readonly.
-        && instruction.keys[0]?.isSigner === true;
-    } else if (instruction.programId.toBase58() === "ComputeBudget111111111111111111111111111111") {
-      const kind = instruction.data[0];
-      if (kind === undefined || budgetKinds.has(kind) || instruction.keys.length !== 0) { valid = false; continue; }
+      if (data.toString("utf8") !== expectedMemo) throw invalid("isi Memo berbeda dari ringkasan.");
+      // Legacy decoding promotes the fee payer to writable globally, so only signer status is checked.
+      if (instruction.keys.length !== 1 || instruction.keys[0]?.pubkey.toBase58() !== prepared.address || !instruction.keys[0]?.isSigner) throw invalid("akun penandatangan Memo berbeda.");
+    } else if (program === COMPUTE_BUDGET) {
+      const kind = data[0];
+      if (kind === undefined || budgetKinds.has(kind) || instruction.keys.length !== 0) throw invalid("pengaturan Compute Budget ganda atau tidak dikenal.");
       budgetKinds.add(kind);
-      if (kind === 2 && instruction.data.length === 5) {
-        const units = instruction.data.readUInt32LE(1);
-        valid = valid && units > 0 && units <= 1_400_000;
-      } else if (kind !== 3 || instruction.data.length !== 9) { valid = false; }
-    } else { valid = false; }
+      if (kind === 2 && data.length === 5) {
+        const units = data.readUInt32LE(1);
+        if (units <= 0 || units > 1_400_000) throw invalid("batas compute unit di luar rentang.");
+      } else if (kind !== 3 || data.length !== 9) { throw invalid("instruksi Compute Budget tidak dikenal."); }
+    } else { throw invalid(`instruksi tambahan dari program ${program} tidak diizinkan.`); }
   }
-  if (!valid || memoCount !== 1 || !signed.feePayer) throw new Error("Isi transaksi berubah di luar pengaturan biaya Phantom; pengiriman dibatalkan.");
-  if (!signed.verifySignatures() || !signed.signature) throw new Error("Signature Phantom tidak valid; pengiriman dibatalkan. Siapkan ulang transaksi.");
+  if (memoCount !== 1) throw invalid("instruksi Memo harus tepat satu.");
+  // A transaction signature is ed25519 over the serialized message bytes and
+  // must belong to the fee payer; it is not a signMessage text signature.
+  const entry = signed.signatures[0];
+  if (signed.signatures.length !== 1 || !entry?.signature || !entry.publicKey.equals(new PublicKey(prepared.address))) {
+    throw new Error("Signature Phantom tidak valid: transaksi belum ditandatangani oleh wallet ini. Siapkan ulang transaksi.");
+  }
+  if (!signed.verifySignatures()) throw new Error("Signature Phantom tidak valid: signature tidak cocok dengan isi transaksi. Siapkan ulang transaksi.");
   await verifyDevnet(prepared.connection);
-  const actualFee = (await prepared.connection.getFeeForMessage(signed.compileMessage(), "confirmed")).value;
+  const actualFee = (await prepared.connection.getFeeForMessage(message, "confirmed")).value;
   if (actualFee === null) throw new Error("Biaya transaksi belum tersedia. Siapkan ulang ringkasan.");
   if (actualFee > prepared.maxFee) throw new Error("Biaya prioritas Phantom melebihi batas yang disetujui. Turunkan biaya di Phantom dan siapkan ulang transaksi.");
-  if (await prepared.connection.getBalance(signed.feePayer, "confirmed") < actualFee) throw new Error("Saldo SOL Devnet tidak cukup untuk biaya transaksi.");
+  if (await prepared.connection.getBalance(new PublicKey(prepared.address), "confirmed") < actualFee) throw new Error("Saldo SOL Devnet tidak cukup untuk biaya transaksi.");
   if (await prepared.connection.getBlockHeight("confirmed") > prepared.lastValidBlockHeight) throw new Error("Ringkasan kedaluwarsa. Siapkan ulang transaksi.");
   prepared.fee = actualFee;
   prepared.transaction = signed;
-  return { prepared, signature: bs58.encode(signed.signature) };
+  return { prepared, signature: bs58.encode(entry.signature) };
 }
 
 export async function submitMemo(pending: PendingMemo): Promise<void> {
   await verifyDevnet(pending.prepared.connection);
-  const signature = await pending.prepared.connection.sendRawTransaction(pending.prepared.transaction.serialize(), { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 3 });
+  let signature: string;
+  try {
+    signature = await pending.prepared.connection.sendRawTransaction(pending.prepared.transaction.serialize(), { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 3 });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "";
+    // Preflight rejections are returned before forwarding, so nothing was submitted.
+    if (/insufficient|lamports|no record of a prior credit/i.test(message)) throw new TerminalTransactionError("Saldo SOL Devnet tidak cukup untuk biaya transaksi. Tidak ada transaksi yang dikirim.");
+    if (/blockhash not found|block height exceeded/i.test(message)) throw new TerminalTransactionError("Blockhash kedaluwarsa ditolak RPC. Tidak ada transaksi yang dikirim; siapkan ulang transaksi.");
+    if (/simulation failed|signature verification/i.test(message)) throw new TerminalTransactionError(`Transaksi gagal pada simulasi RPC Devnet; tidak dikirim. Detail: ${message.slice(0, 160)}`);
+    throw cause;
+  }
   if (signature !== pending.signature) throw new PendingConfirmation("Respons RPC berbeda; periksa konfirmasi tanpa mengirim ulang.");
 }
 
