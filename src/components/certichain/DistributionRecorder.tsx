@@ -19,7 +19,7 @@ export function DistributionRecorder() {
   const locked = busy || flow.phase === "pending" || flow.phase === "ready";
   const summary = flow.prepared;
   const phaseLabel = { preparing: "Memeriksa Devnet dan biaya…", signing: "Menunggu persetujuan Phantom…", sending: "Mengirim transaksi…", confirming: "Menunggu konfirmasi RPC…" };
-  const statusLabel = { idle: "Belum ada transaksi", preparing: "Menyiapkan transaksi", ready: "Siap — belum ditandatangani", signing: "Menunggu persetujuan Phantom", sending: "Mengirim ke Devnet", confirming: "Menunggu konfirmasi Devnet", pending: "Konfirmasi belum tersedia", confirmed: "Terkonfirmasi di Devnet", error: "Gagal — tidak terkonfirmasi" };
+  const statusLabel = { idle: "Belum ada transaksi", preparing: "Menyiapkan transaksi", ready: "Disiapkan — belum ditandatangani", signing: "Menunggu persetujuan Phantom", sending: "Ditandatangani — mengirim ke Devnet", confirming: "Terkirim — menunggu konfirmasi Devnet", pending: "Terkirim — konfirmasi belum tersedia", confirmed: "Terkonfirmasi di Devnet", error: "Gagal — tidak terkonfirmasi" };
   return <>
     <div className="flex flex-col items-start gap-1"><Button variant="outline" onClick={() => setOpen(true)}><FileUp className="h-4 w-4" />Catat Distribusi ke Blockchain</Button>{flow.phase !== "idle" && <span role="status" aria-live="polite" className="text-xs text-muted-foreground">{statusLabel[flow.phase]}</span>}</div>
     <Dialog open={open} onOpenChange={setOpen}>
