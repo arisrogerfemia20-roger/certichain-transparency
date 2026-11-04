@@ -179,6 +179,6 @@ export function transactionError(cause: unknown): string {
   if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === 4001) return "Transaksi ditolak di Phantom. Tidak ada transaksi yang dikirim.";
   const message = cause instanceof Error ? cause.message : "";
   if (/insufficient|saldo.*cukup/i.test(message)) return "Saldo SOL Devnet tidak cukup untuk biaya transaksi. Isi SOL Devnet, lalu coba lagi.";
-  if (/RPC bukan|Program Memo|Wallet berubah|Signature|Isi transaksi|kedaluwarsa|Transaksi gagal|Status distribusi|Biaya transaksi|Biaya prioritas/.test(message)) return message;
+  if (/RPC bukan|Program Memo|Wallet berubah|Signature|Isi transaksi|kedaluwarsa|Transaksi gagal|Status distribusi|Biaya transaksi|Biaya prioritas|Blockhash/.test(message)) return message;
   return "RPC atau penandatanganan gagal. Jika sudah dikirim, periksa konfirmasi sebelum mencoba transaksi baru.";
 }

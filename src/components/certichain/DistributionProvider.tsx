@@ -64,7 +64,11 @@ export function DistributionProvider({ children }: { children: ReactNode }) {
       setPhase("sending");
       // Retain signature before network I/O: an RPC timeout may still mean submission succeeded.
       try { await submitMemo(record); }
-      catch { setError("Pengiriman belum dapat dipastikan; sedang memeriksa konfirmasi RPC."); }
+      catch (cause) {
+        // Preflight rejection means the RPC did not forward it; anything else is uncertain.
+        if (cause instanceof TerminalTransactionError) { pending.current = null; throw cause; }
+        setError("Pengiriman belum dapat dipastikan; sedang memeriksa konfirmasi RPC.");
+      }
       await finish(record);
     } catch (cause) { setError(transactionError(cause)); setPhase(pending.current ? "pending" : "error"); }
     finally { busy.current = false; }

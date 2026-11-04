@@ -47,6 +47,14 @@ Perbaikan kompatibilitas Phantom: 28 tes lulus, termasuk transaksi hasil decode 
 
 Pengujian browser menggunakan provider/RPC **uji**, termasuk tanda tangan kriptografis valid dengan key sementara di memori, bukan ekstensi Phantom nyata atau transaksi Devnet live. Ringkasan, penolakan, receipt setelah konfirmasi uji, Explorer, layout 390px, dan verifikasi CERT-001 diperiksa tanpa page error. Persetujuan Phantom asli dan pengiriman Devnet live masih perlu pengujian pengguna; tidak ada signature nyata yang diklaim dari tes.
 
+## Perbaikan "Signature atau isi transaksi tidak valid"
+Teks pesan itu sudah tidak ada pada kode saat ini (berasal dari versi sebelumnya). Akar masalah yang ditemukan di kode: validasi membaca objek yang dikembalikan Phantom secara langsung (`instruction.data.toString("utf8")`, `readUInt32LE`, `verifySignatures()` milik objek itu). Objek tersebut dibuat oleh SDK internal Phantom, sehingga bentuk data/kelasnya tidak dijamin sama dengan `@solana/web3.js` aplikasi; perbandingan Memo bisa gagal walau transaksi benar. Biaya juga dihitung dari message yang disusun ulang, bukan byte yang ditandatangani.
+- Sekarang byte bertanda tangan Phantom di-serialize lalu di-decode ulang dengan `Transaction.from` milik aplikasi (legacy; VersionedTransaction ditolak dengan alasan jelas). Message tidak diubah setelah ditandatangani.
+- Diperiksa: tepat satu penandatangan, fee payer = wallet terhubung, blockhash = ringkasan, Memo persis, hanya Compute Budget yang dikenal, signature ed25519 milik fee payer atas byte message (bukan signMessage). Setiap kegagalan menampilkan alasan teknis spesifik.
+- Biaya dihitung dari message persis yang ditandatangani. Penolakan preflight RPC (saldo kurang, blockhash tidak ditemukan, simulasi gagal) ditandai Gagal karena tidak diteruskan; error jaringan tetap "belum pasti" dan diperiksa ulang tanpa kirim ulang.
+- Status: Disiapkan → Ditandatangani → Terkirim → Terkonfirmasi, atau Gagal. Signature/Explorer hanya setelah Terkonfirmasi.
+- Phantom tidak menyediakan API untuk membaca jaringan yang dipilih di ekstensi; aplikasi memverifikasi genesis RPC Devnet, dan blockhash Devnet membuat transaksi hanya valid di Devnet.
+
 ## Jika kelak membutuhkan program khusus
 Gunakan program khusus jika perlu status tersimpan dalam akun/PDA, otorisasi admin yang ditegakkan program, aturan anti-duplikasi, validasi atau perubahan status resmi. Memo tidak menggantikannya.
 

@@ -165,6 +165,44 @@ describe("Memo MVP privacy and safety", () => {
     vi.spyOn(Connection.prototype, "getSignatureStatuses").mockRejectedValue(new Error("RPC offline"));
     await expect(confirmMemo(pending)).rejects.toThrow("RPC offline");
   });
+  it("validates Phantom's exact signed bytes even when its returned object comes from another SDK copy", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Distributed");
+    provider.signTransaction = async (transaction) => {
+      transaction.partialSign(key);
+      const bytes = transaction.serialize();
+      // Foreign object: only a serialize() method, instruction data not a Buffer.
+      return { serialize: () => bytes, instructions: [{ data: new Uint8Array([1]) }] } as unknown as Transaction;
+    };
+    const record = await signMemo(prepared, provider);
+    expect(record.prepared.transaction.verifySignatures()).toBe(true);
+    expect(JSON.parse(record.prepared.transaction.instructions[0]?.data.toString("utf8") ?? "")).toEqual(prepared.declaration);
+  });
+  it("rejects a transaction signed by a different key than the connected wallet", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    const other = Keypair.generate();
+    provider.signTransaction = async (transaction) => {
+      const forged = Transaction.from(transaction.serialize({ requireAllSignatures: false, verifySignatures: false }));
+      forged.signatures = [{ publicKey: key.publicKey, signature: Buffer.from(other.secretKey.slice(0, 64)) }];
+      return forged;
+    };
+    await expect(signMemo(prepared, provider)).rejects.toThrow("signature tidak cocok");
+  });
+  it("rejects a non-legacy transaction format with a clear reason", async () => {
+    const { key, provider } = rpcSetup();
+    const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
+    provider.signTransaction = async () => ({ serialize: () => new Uint8Array([1, ...new Uint8Array(64), 0x80, 1, 0, 0]) }) as unknown as Transaction;
+    await expect(signMemo(prepared, provider)).rejects.toThrow("bukan transaksi legacy");
+  });
+  it("treats an RPC preflight rejection as not submitted instead of pending", async () => {
+    const { key, provider } = rpcSetup();
+    const pending = await signMemo(await prepareMemo(key.publicKey.toBase58(), "Pending"), provider);
+    vi.spyOn(Connection.prototype, "sendRawTransaction").mockRejectedValue(new Error("Transaction simulation failed: Blockhash not found"));
+    await expect(submitMemo(pending)).rejects.toThrow("Blockhash kedaluwarsa");
+    vi.mocked(Connection.prototype.sendRawTransaction).mockRejectedValue(new Error("fetch failed"));
+    await expect(submitMemo(pending)).rejects.toThrow("fetch failed");
+  });
   it("rejects expired blockhashes before signing", async () => {
     const { key, provider } = rpcSetup();
     const prepared = await prepareMemo(key.publicKey.toBase58(), "Pending");
