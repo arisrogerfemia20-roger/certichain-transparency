@@ -176,7 +176,6 @@ describe("Memo MVP privacy and safety", () => {
     };
     const record = await signMemo(prepared, provider);
     expect(record.prepared.transaction.verifySignatures()).toBe(true);
-    expect(record.signature).toHaveLength(record.signature.length);
     expect(JSON.parse(record.prepared.transaction.instructions[0]?.data.toString("utf8") ?? "")).toEqual(prepared.declaration);
   });
   it("rejects a transaction signed by a different key than the connected wallet", async () => {
