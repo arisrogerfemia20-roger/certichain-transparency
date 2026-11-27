@@ -1,12 +1,10 @@
-# CertiChain integration
-- [x] Fix Phantom priority-fee compatibility with strict Memo validation and a disclosed fee cap; show transaction confirmation status.
-- [x] Run transaction regressions and verify confirmation states in the browser with a test provider (28 tests pass; decoded signed transaction reaches confirmed).
-- [x] Add shared Phantom connection, event synchronization and verified Devnet balance reads.
-- [x] Add wallet controls without replacing existing navigation or dashboards.
-- [x] Add distribution selection and honest program-configuration blocker; no fabricated transaction.
-- [x] Test wallet states and existing certificate navigation; document browser setup and remaining on-chain requirements.
-- [x] Implement anonymous Solana Memo MVP with Phantom signing, Devnet verification, fee checks and RPC confirmation.
-- [x] Preserve dashboards and certificate data; add honest transaction summary, error states and confirmed Explorer links.
-- [x] Test Memo privacy, transaction safety, failures and existing wallet/certificate flows; document files, dependencies and configuration.
-- [ ] Live Phantom approval and Devnet submission: requires the user's extension approval and funded Devnet wallet; simulated tests are not live verification.
-- [ ] Custom distribution program: optional future work blocked on real deployment, instruction schema, accounts and authority rules.
+# CertiChain upgrade roadmap
+
+- [ ] Add persistent status changes with required reasons and append-only audit history.
+- [ ] Add secure role-aware access for admins and read-only student/public views; wait for admin assignment policy.
+- [ ] Add searchable activity history and certificate status timeline.
+- [ ] Add Groq-backed Q&A with keyword RAG over current certificates and KB-01..KB-08.
+- [ ] Add read-only Solana Devnet verification agent with explicit unsupported-evidence states.
+- [ ] Add browser SHA-256, JSON payloadHash extraction, and local-file hashing without uploading documents.
+- [ ] Preserve and regression-test existing Phantom transaction and certificate flows.
+- [ ] Document secrets, setup, changed files, endpoint behavior, and unverified external dependencies.
